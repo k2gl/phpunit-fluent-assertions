@@ -37,6 +37,7 @@ final class NotMatchesJsonTest extends FluentAssertionsTestCase
     public static function differingDataProvider(): array
     {
         return [
+            'different JSON types' => ['{"a":1}', '{"a":"1"}'],
             'different value'   => ['{"a":1}', '{"a":2}'],
             'array order'       => ['[1,2]', '[2,1]'],
             'array expectation' => ['{"a":1}', ['a' => 2]],
@@ -47,6 +48,9 @@ final class NotMatchesJsonTest extends FluentAssertionsTestCase
     {
         return [
             'equal ignoring key order' => ['{"a":1,"b":2}', '{"b":2,"a":1}'],
+            'equal number formats' => ['{"a":1.0}', '{"a":1}'],
+            'expected number overflows' => ['1', '1e400'],
+            'invalid expected' => ['{}', 'not json'],
             'invalid actual'           => ['not json', '{}'],
             'equal array expectation'  => ['{"a":1}', ['a' => 1]],
         ];

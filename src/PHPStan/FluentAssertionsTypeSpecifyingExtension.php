@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace K2gl\PHPUnitFluentAssertions\PHPStan;
 
 use Closure;
+use DateTimeInterface;
 use K2gl\PHPUnitFluentAssertions\FluentAssertions;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
@@ -173,6 +174,11 @@ final class FluentAssertionsTypeSpecifyingExtension implements
 
                 return $class === null ? null : new Instanceof_($s, $class);
             },
+            'isexactlyinstanceof' => static function (Expr $s, array $args, Scope $scope): ?Expr {
+                $class = self::classNameNode($args, $scope);
+
+                return $class === null ? null : new Instanceof_($s, $class);
+            },
             'notinstanceof' => static function (Expr $s, array $args, Scope $scope): ?Expr {
                 $class = self::classNameNode($args, $scope);
 
@@ -192,6 +198,13 @@ final class FluentAssertionsTypeSpecifyingExtension implements
             'isfloat'    => static fn (Expr $s): Expr => self::isType('is_float', $s),
             'isbool'     => static fn (Expr $s): Expr => self::isType('is_bool', $s),
             'isarray'    => static fn (Expr $s): Expr => self::isType('is_array', $s),
+            'islist'     => static fn (Expr $s): Expr => self::isType('array_is_list', $s),
+            'isobject'   => static fn (Expr $s): Expr => self::isType('is_object', $s),
+            'isiterable' => static fn (Expr $s): Expr => self::isType('is_iterable', $s),
+            'isscalar'   => static fn (Expr $s): Expr => self::isType('is_scalar', $s),
+            'isnumeric'  => static fn (Expr $s): Expr => self::isType('is_numeric', $s),
+            'issorted'   => static fn (Expr $s): Expr => self::isType('is_array', $s),
+            'matcheshex' => static fn (Expr $s): Expr => self::isType('is_string', $s),
             'iscallable' => static fn (Expr $s): Expr => self::isType('is_callable', $s),
             'isresource' => static fn (Expr $s): Expr => self::isType('is_resource', $s),
 
@@ -203,8 +216,15 @@ final class FluentAssertionsTypeSpecifyingExtension implements
             'containsjson'    => static fn (Expr $s): Expr => self::isType('is_string', $s),
             'notcontainsjson' => static fn (Expr $s): Expr => self::isType('is_string', $s),
             'jsonpath'        => static fn (Expr $s): Expr => self::isType('is_string', $s),
+            'jsonpointer'    => static fn (Expr $s): Expr => self::isType('is_string', $s),
             'hasjsonpath'     => static fn (Expr $s): Expr => self::isType('is_string', $s),
             'nothasjsonpath'  => static fn (Expr $s): Expr => self::isType('is_string', $s),
+
+            'isatsameinstantas' => static fn (Expr $s): Expr => new Instanceof_($s, new FullyQualified(DateTimeInterface::class)),
+            'isbeforeorequal'   => static fn (Expr $s): Expr => new Instanceof_($s, new FullyQualified(DateTimeInterface::class)),
+            'isafterorequal'    => static fn (Expr $s): Expr => new Instanceof_($s, new FullyQualified(DateTimeInterface::class)),
+            'iswithinsecondsof' => static fn (Expr $s): Expr => new Instanceof_($s, new FullyQualified(DateTimeInterface::class)),
+            'isbetween' => static fn (Expr $s): Expr => new BooleanOr(self::isNumeric($s), new Instanceof_($s, new FullyQualified(DateTimeInterface::class))),
 
             // Numeric assertions that guard the subject type before comparing.
             'iscloseto'  => static fn (Expr $s): Expr => self::isNumeric($s),

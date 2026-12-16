@@ -17,6 +17,8 @@ You can add this library as a local, per-project dependency to your project usin
 composer require --dev k2gl/phpunit-fluent-assertions
 ```
 
+Version 13 requires PHP 8.4.1 or later and PHPUnit 13. Use version `^12` for older environments.
+
 ## Usage
 Write tests as usual, just use fluent assertions short aliases ``` check($x)->...; ```, ``` expect($x)->...; ``` or ``` fact($x)->...; ```  instead of ```self::assert...($x, $y)```.
 
@@ -47,6 +49,16 @@ fact([1, 2])->count(3); // Fails
 fact([1, 2])->notCount(3); // Passes
 fact([1, 2, 3])->notCount(3); // Fails
      
+fact([1, 1, 2])->isSorted(); // Passes
+fact(['bb', 'aa'])->isSorted(using: 'strcmp'); // Fails
+
+fact(['write', 'read'])->containsExactlyInAnyOrder(['read', 'write']); // Passes
+fact(['read', 'read'])->containsExactlyInAnyOrder(['read', 'write']);  // Fails
+fact([1, '2'])->containsExactlyInAnyOrder([1, 2]);                    // Fails
+
+fact(['id' => 42])->hasSingleItem(inspect: static fn ($item) => fact($item)->is(42));
+fact([['id' => 1], ['id' => 2]])->mapsTo([1, 2], by: static fn (array $row) => $row['id']);
+
 fact(['a' => ['b' => 'c']])->arrayContainsAssociativeArray(['a' => ['b' => 'c']]); // Passes
 fact(['a' => ['b' => 'd']])->arrayContainsAssociativeArray(['a' => ['b' => 'c']]); // Fails
 
@@ -104,6 +116,9 @@ fact(false)->notFalse(); // Fails
 ```php
 fact(42)->is(42); // Passes
 fact(42)->is('42'); // Fails due to type difference
+
+fact(200)->isIn([200, 204]); // Passes
+fact('200')->isIn([200, 204]); // Fails
 
 fact(42)->equals(42); // Passes
 fact(42)->equals('42'); // Passes due to loose comparison
@@ -212,6 +227,14 @@ fact('01ARZ3NDEKTSV4RRFFQ69G5FAV')->ulid(); // Passes (if valid ULID)
 fact('invalid-ulid')->ulid(); // Fails
 ```
 
+Use `matchesHex()` to compare raw bytes with hexadecimal test vectors. A mismatch
+reports its first byte index and both lengths.
+
+```php
+fact("\x02\x00\xff")->matchesHex('0200ff'); // Passes
+fact("\x02\x00\xfe")->matchesHex('0200ff'); // Fails at byte 2
+```
+
 ### JSON assertions
 The subject is a JSON string. Documents are compared by value, so object key order and
 formatting never matter; array element order does. An expectation can be written as JSON
@@ -230,18 +253,28 @@ fact('{"a":1,"b":2}')->notMatchesJson('{"b":2,"a":1}'); // Fails
 fact($canonicalJson)->matchesJsonFile(__DIR__ . '/fixtures/bundle.json'); // Passes when equal
 ```
 
+Numbers compare by numeric value within PHP's JSON decoding precision. Numbers that
+overflow its numeric range fail at their path. Strings, numbers,
+booleans, null, objects, and arrays retain their JSON types. A failure reports the first
+difference using a JSON Pointer.
+
+```php
+fact('{"qty":1}')->matchesJson('{"qty":1.0}'); // Passes
+fact('{"qty":"1"}')->matchesJson('{"qty":1}'); // Fails at /qty
+```
+
 `containsJson()` matches a subset. In an object, the keys you name must be present with a
 matching value and everything else is ignored — which is what makes it usable against
 responses carrying volatile fields. In a list, each expected element must match *some*
 element of the document, at any position, and two expectations never claim the same one.
-Scalars are compared strictly.
+Values use the same JSON types and numeric comparison as `matchesJson()`.
 ```php
 fact('{"id":42,"created_at":"2026-01-01"}')->containsJson(['id' => 42]); // Passes
 fact('{"data":{"id":42,"role":"admin"}}')->containsJson(['data' => ['id' => 42]]); // Passes
 fact('{"items":[{"id":1},{"id":2}]}')->containsJson(['items' => [['id' => 2]]]); // Passes
 fact('{"tags":["b","a"]}')->containsJson(['tags' => ['a']]); // Passes — position is not identity
 fact('{"tags":["a"]}')->containsJson(['tags' => ['a', 'a']]); // Fails — only one to go around
-fact('{"id":42}')->containsJson(['id' => '42']); // Fails — strict comparison
+fact('{"id":42}')->containsJson(['id' => '42']); // Fails because the types differ
 
 fact('{"id":42}')->notContainsJson(['id' => 43]); // Passes
 fact('{"id":42}')->notContainsJson(['id' => 42]); // Fails
@@ -253,14 +286,37 @@ Single values are reachable by a dot-separated path; segments address object key
 positions alike. Keys that contain a dot are not addressable this way.
 ```php
 fact('{"data":[{"id":42}]}')->jsonPath('data.0.id', 42); // Passes
-fact('{"meta":{"total":3}}')->jsonPath('meta.total', '3'); // Fails — strict comparison
+fact('{"meta":{"total":3}}')->jsonPath('meta.total', '3'); // Fails because the types differ
+fact('{"parameters":{}}')->jsonPath('parameters', (object) []); // Passes
+fact('{"parameters":[]}')->jsonPath('parameters', (object) []); // Fails
 
 fact('{"data":{"id":42}}')->hasJsonPath('data.id'); // Passes
 fact('{"data":{"id":42}}')->notHasJsonPath('data.name'); // Passes
 ```
 
+Use an RFC 6901 JSON Pointer for literal dots in keys or to select the document root.
+Encode a slash in a key as `~1` and a tilde as `~0`.
+
+```php
+fact('{"meta":{"snapshot.json":{"version":5}}}')->jsonPointer('/meta/snapshot.json/version', 5);
+fact('{"a/b~c":[true]}')->jsonPointer('/a~1b~0c/0', true);
+fact('{"id":42}')->jsonPointer('', ['id' => 42]);
+```
+
 ### Type Checking assertions
 ```php
+fact(['a', 'b'])->isList(); // Passes
+fact([1 => 'a'])->isList(); // Fails
+fact(new stdClass())->isObject(); // Passes
+fact(new ArrayIterator([1]))->isIterable(); // Passes
+fact(false)->isScalar(); // Passes
+fact(null)->isScalar(); // Fails
+fact('42')->isNumeric(); // Passes
+fact('42 kg')->isNumeric(); // Fails
+
+fact(new RuntimeException())->isExactlyInstanceOf(RuntimeException::class); // Passes
+fact(new RuntimeException())->isExactlyInstanceOf(Exception::class); // Fails
+
 fact(new stdClass())->instanceOf(stdClass::class); // Passes
 fact(new stdClass())->instanceOf(Exception::class); // Fails
 
@@ -321,7 +377,19 @@ The subject is a `DateTimeInterface`; a string expectation is parsed as a `DateT
 fact(new DateTimeImmutable('2024-01-01'))->isBefore('2024-12-31'); // Passes
 fact(new DateTimeImmutable('2024-12-31'))->isAfter('2024-01-01'); // Passes
 fact(new DateTimeImmutable('2024-06-13 23:59'))->isSameDate('2024-06-13'); // Passes — same calendar date, time ignored
+
+$instant = new DateTimeImmutable('2024-01-01T01:00:00.123456+01:00');
+fact($instant)->isAtSameInstantAs('2024-01-01T00:00:00.123456Z'); // Passes
+fact($instant)->isBeforeOrEqual('2024-01-01T00:00:00.123456Z'); // Passes
+fact($instant)->isAfterOrEqual('2024-01-01T00:00:00.123456Z'); // Passes
+fact($instant)->isBetween('2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z'); // Passes
+fact($instant)->isWithinSecondsOf('2024-01-01T00:00:00.124456Z', seconds: 0.001); // Passes
 ```
+
+Instant comparisons use microsecond precision across time zones. `isWithinSecondsOf()`
+takes a finite, non-negative tolerance in seconds. Both ends of `isBetween()` are
+included. A date string without an offset uses PHP's default time zone.
+
 
 ### Enum assertions
 Work on any native `UnitEnum` / `BackedEnum`.

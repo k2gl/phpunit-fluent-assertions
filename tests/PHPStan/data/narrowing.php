@@ -201,6 +201,60 @@ function isNanCase(mixed $value): void
     assertType('float', $value);
 }
 
+function isListCase(mixed $value): void
+{
+    fact($value)->isList();
+    assertType('list', $value);
+}
+
+function isObjectCase(mixed $value): void
+{
+    fact($value)->isObject();
+    assertType('object', $value);
+}
+
+function isIterableCase(mixed $value): void
+{
+    fact($value)->isIterable();
+    assertType('iterable', $value);
+}
+
+function isScalarCase(mixed $value): void
+{
+    fact($value)->isScalar();
+    assertType('bool|float|int|string', $value);
+}
+
+function isNumericCase(mixed $value): void
+{
+    fact($value)->isNumeric();
+    assertType('float|int|numeric-string', $value);
+}
+
+function exactClassCase(mixed $value): void
+{
+    fact($value)->isExactlyInstanceOf(DateTimeImmutable::class);
+    assertType(DateTimeImmutable::class, $value);
+}
+
+function timeWindowCase(mixed $value): void
+{
+    fact($value)->isWithinSecondsOf('2024-01-01T00:00:00Z', seconds: 1);
+    assertType(DateTimeInterface::class, $value);
+}
+
+function pointerCase(mixed $value): void
+{
+    fact($value)->jsonPointer('/x', 1);
+    assertType('string', $value);
+}
+
+function matchesHexCase(mixed $value): void
+{
+    fact($value)->matchesHex('ff');
+    assertType('string', $value);
+}
+
 /** Unsupported assertions (equals is loose ==) must NOT narrow. */
 function unsupportedDoesNotNarrow(?string $value): void
 {

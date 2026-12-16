@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace K2gl\PHPUnitFluentAssertions\Traits;
 
+use ArrayAccess;
+use Countable;
 use K2gl\PHPUnitFluentAssertions\FluentAssertions;
 use K2gl\PHPUnitFluentAssertions\Support\SubsetMatcher;
 use PHPUnit\Framework\Assert;
-use ArrayAccess;
-use Countable;
 
 /**
  * @phpstan-require-extends FluentAssertions
@@ -27,7 +27,7 @@ trait ArrayAssertions
      * @param int $expectedCount The expected number of elements.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function count(int $expectedCount, string $message = ''): self
     {
@@ -36,6 +36,157 @@ trait ArrayAssertions
         }
 
         Assert::assertCount($expectedCount, $this->variable, $message);
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the array values are sorted in iteration order.
+     * Adjacent values may compare equal. A custom comparator follows the
+     * same convention as usort(), with a positive result for an inverted pair.
+     *
+     * Example usage:
+     * fact([1, 1, 2])->isSorted(); // Passes
+     * fact(['bb', 'aa'])->isSorted(using: 'strcmp'); // Fails
+     *
+     * @param callable|null $using Comparator for two values. Defaults to PHP's spaceship operator.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function isSorted(?callable $using = null, string $message = ''): self
+    {
+        if (! is_array($this->variable)) {
+            Assert::fail($message ?: 'Variable is not an array.');
+        }
+
+        $compare = $using ?? static fn (mixed $left, mixed $right): int => $left <=> $right;
+        $values = array_values($this->variable);
+        $inversion = null;
+
+        for ($index = 1, $count = count($values); $index < $count; $index++) {
+            if ($compare($values[$index - 1], $values[$index]) > 0) {
+                $inversion = $index;
+
+                break;
+            }
+        }
+
+        Assert::assertNull($inversion, $message ?: ($inversion === null ? '' : sprintf(
+            'Items at indices %d and %d are out of order. Left: %s. Right: %s.',
+            $inversion - 1,
+            $inversion,
+            var_export($values[$inversion - 1], true),
+            var_export($values[$inversion], true),
+        )));
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the array has exactly the expected values in any order.
+     * Top-level keys and order are ignored. Each value is compared with PHP identity,
+     * including the keys and order of nested arrays. Duplicate counts matter.
+     *
+     * Example usage:
+     * fact(['write', 'read'])->containsExactlyInAnyOrder(['read', 'write']); // Passes
+     * fact([1, '2'])->containsExactlyInAnyOrder([1, 2]); // Fails
+     *
+     * @param array<mixed> $expected Expected values, including repeats.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function containsExactlyInAnyOrder(array $expected, string $message = ''): self
+    {
+        if (! is_array($this->variable)) {
+            Assert::fail($message ?: 'Variable is not an array.');
+        }
+
+        $remaining = $this->variable;
+
+        if (count($expected) !== count($remaining)) {
+            Assert::fail($message ?: sprintf('Expected %d items, got %d.', count($expected), count($remaining)));
+        }
+
+        foreach ($expected as $key => $value) {
+            $index = array_search($value, $remaining, strict: true);
+
+            if ($index === false) {
+                Assert::fail($message ?: sprintf('No remaining item is identical to the expected value at key %s.', var_export($key, true)));
+            }
+
+            unset($remaining[$index]);
+        }
+
+        Assert::assertCount(0, $remaining, $message);
+
+        return $this;
+    }
+
+    /**
+     * Asserts that the array has exactly one value and optionally inspects it.
+     * The callback receives the value regardless of its key.
+     *
+     * Example usage:
+     * fact(['id' => 42])->hasSingleItem(inspect: fn ($value) => fact($value)->is(42));
+     *
+     * @param callable|null $inspect Assertions to run on the item.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function hasSingleItem(?callable $inspect = null, string $message = ''): self
+    {
+        $items = $this->variable;
+
+        if (! is_array($items)) {
+            Assert::fail($message ?: 'Variable is not an array.');
+        }
+
+        Assert::assertCount(1, $items, $message ?: sprintf('Expected exactly one item, got %d.', count($items)));
+
+        if ($inspect !== null) {
+            $inspect(reset($items));
+        }
+
+        return $this;
+    }
+
+    /**
+     * Asserts that extracting a value from each item gives the expected sequence.
+     * Array keys are ignored. Mapped values are compared strictly in iteration order.
+     *
+     * Example usage:
+     * fact([['id' => 1], ['id' => 2]])->mapsTo([1, 2], by: fn (array $row) => $row['id']);
+     *
+     * @param array<mixed> $expected Expected sequence of extracted values, as a list.
+     * @param callable $by Extracts the value from one item.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function mapsTo(array $expected, callable $by, string $message = ''): self
+    {
+        if (! is_array($this->variable)) {
+            Assert::fail($message ?: 'Variable is not an array.');
+        }
+
+        if (! array_is_list($expected)) {
+            Assert::fail($message ?: 'The expected sequence must be a list.');
+        }
+
+        if (count($expected) !== count($this->variable)) {
+            Assert::fail($message ?: sprintf('Expected %d items to map, got %d.', count($expected), count($this->variable)));
+        }
+
+        $mapped = array_map($by, array_values($this->variable));
+
+        if ($message === '') {
+            $index = array_find_key($mapped, static fn (mixed $value, int $index): bool => $expected[$index] !== $value);
+
+            if ($index !== null) {
+                $message = sprintf('Mapped value at index %d differs.', $index);
+            }
+        }
+
+        Assert::assertSame($expected, $mapped, $message);
 
         return $this;
     }
@@ -52,7 +203,7 @@ trait ArrayAssertions
      * @param int $elementsCount The number of elements that should not match.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function notCount(int $elementsCount, string $message = ''): self
     {
@@ -80,7 +231,7 @@ trait ArrayAssertions
      *
      * @param array<array-key, mixed> $values The associative array that should be contained within the actual array.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function arrayContainsAssociativeArray(array $values): self
     {
@@ -112,7 +263,7 @@ trait ArrayAssertions
      * @param int|string $key The key to check for existence.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function arrayHasKey(int|string $key, string $message = ''): self
     {
@@ -137,7 +288,7 @@ trait ArrayAssertions
      * @param int|string $key The key that should not exist.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function arrayNotHasKey(int|string $key, string $message = ''): self
     {
@@ -162,7 +313,7 @@ trait ArrayAssertions
      * @param mixed $value The value to check for.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function contains(mixed $value, string $message = ''): self
     {
@@ -187,7 +338,7 @@ trait ArrayAssertions
      * @param mixed $value The value that should not be present.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function doesNotContain(mixed $value, string $message = ''): self
     {
@@ -212,7 +363,7 @@ trait ArrayAssertions
      * @param int $size The expected size.
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function hasSize(int $size, string $message = ''): self
     {
@@ -236,7 +387,7 @@ trait ArrayAssertions
      *
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function isEmptyArray(string $message = ''): self
     {
@@ -260,7 +411,7 @@ trait ArrayAssertions
      *
      * @param string $message Optional custom error message.
      *
-      * @return self Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
     public function isNotEmptyArray(string $message = ''): self
     {

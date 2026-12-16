@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace K2gl\PHPUnitFluentAssertions\Traits;
 
+use DateTimeInterface;
 use K2gl\PHPUnitFluentAssertions\FluentAssertions;
 use PHPUnit\Framework\Assert;
 
@@ -230,24 +231,41 @@ trait NumericAssertions
     }
 
     /**
-     * Asserts that a numeric value is between two values (inclusive).
-     *
-     * This method checks if min <= value <= max.
+     * Asserts that a number or instant lies between two inclusive bounds.
+     * Date subjects accept date objects or date strings. Numbers use numeric bounds.
      *
      * Example usage:
      * fact(5)->isBetween(1, 10); // Passes
-     * fact(15)->isBetween(1, 10); // Fails
+     * fact(new DateTimeImmutable('2024-01-01T00:00:00Z'))->isBetween('2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z');
      *
-     * @param int|float $min The minimum value.
-     * @param int|float $max The maximum value.
+     * @param DateTimeInterface|int|float|string $min The inclusive lower bound.
+     * @param DateTimeInterface|int|float|string $max The inclusive upper bound.
      * @param string $message Optional custom error message.
-     *
-     * @return self  Enables fluent chaining of assertion methods.
+     * @return self Enables fluent chaining of assertion methods.
      */
-    public function isBetween(int|float $min, int|float $max, string $message = ''): self
+    public function isBetween(DateTimeInterface|int|float|string $min, DateTimeInterface|int|float|string $max, string $message = ''): self
     {
+        if ($this->variable instanceof DateTimeInterface) {
+            if (is_int($min) || is_float($min) || is_int($max) || is_float($max)) {
+                Assert::fail($message ?: 'Date bounds must be date objects or date strings.');
+            }
+
+            $this->assertDateTimeBetween(
+                actual: $this->variable,
+                min: $min,
+                max: $max,
+                message: $message,
+            );
+
+            return $this;
+        }
+
         if (! is_int($this->variable) && ! is_float($this->variable)) {
-            Assert::fail($message ?: 'Variable is not numeric.');
+            Assert::fail($message ?: 'Expected a numeric value or a DateTimeInterface.');
+        }
+
+        if ((! is_int($min) && ! is_float($min)) || (! is_int($max) && ! is_float($max))) {
+            Assert::fail($message ?: 'Numeric bounds must be integers or floats.');
         }
 
         Assert::assertTrue(

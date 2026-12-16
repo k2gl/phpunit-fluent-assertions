@@ -5,9 +5,7 @@ changes to this package.
 
 ## Requirements
 
-- PHP 8.1 or higher to use the package.
-- The test suite requires PHP 8.2+ (it relies on PHPUnit attribute metadata available
-  from PHP 8.2). PHP 8.1 is still covered in CI for installation and static analysis.
+- PHP 8.4.1 or later and PHPUnit 13.
 - [Composer](https://getcomposer.org/).
 
 ## Getting started
@@ -36,7 +34,12 @@ composer cs-fix    # apply code-style fixes
 ```
 
 Please make sure `composer check` passes before opening a pull request. CI runs the
-same checks across PHP 8.1–8.5.
+same checks on PHP 8.4 and 8.5.
+
+
+Use the package's `vendor/bin/pint` and `pint.json` in editor integrations. The
+configuration selects PSR-12 with the project's own rules. Pass its absolute path
+when running Pint from a parent workspace.
 
 ## Coding standards
 
