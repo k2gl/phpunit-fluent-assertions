@@ -42,6 +42,10 @@ final class JsonPathTest extends FluentAssertionsTestCase
             'list position'   => ['{"data":[{"id":42}]}', 'data.0.id', 42],
             'root list'       => ['[10,20]', '1', 20],
             'null value'      => ['{"deleted_at":null}', 'deleted_at', null],
+            'empty object' => ['{"a":{}}', 'a', (object) []],
+            'empty list' => ['{"a":[]}', 'a', []],
+            'object key order' => ['{"a":{"b":1,"c":2}}', 'a', ['c' => 2, 'b' => 1]],
+            'number formats' => ['{"a":1.0}', 'a', 1],
             'nested document' => ['{"a":{"b":[1,2]}}', 'a.b', [1, 2]],
         ];
     }
@@ -49,6 +53,9 @@ final class JsonPathTest extends FluentAssertionsTestCase
     public static function notMatchingDataProvider(): array
     {
         return [
+            'undecodable object expectation' => ['{"a":null}', 'a', (object) ["\0key" => 1]],
+            'empty object and list' => ['{"a":{}}', 'a', []],
+            'empty list and object' => ['{"a":[]}', 'a', (object) []],
             'different value'   => ['{"id":42}', 'id', 43],
             'strict comparison' => ['{"id":42}', 'id', '42'],
             'missing key'       => ['{"id":42}', 'name', 'Ada'],

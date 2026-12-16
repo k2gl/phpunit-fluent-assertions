@@ -8,10 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The library runtime targets PHP 8.1+, but the test suite uses PHPUnit 11.4+
-        # metadata (#[CoversMethod]) which requires PHP 8.2+. PHP 8.1 is covered by the
-        # separate source-php81 job below (install + static analysis).
-        php-version: ['8.2', '8.3', '8.4', '8.5']
+        php-version: ['8.4', '8.5']
 
     name: PHP ${{ matrix.php-version }}
 
@@ -36,26 +33,5 @@ jobs:
       - name: PHPStan
         run: vendor/bin/phpstan analyse
 
-  source-php81:
-    runs-on: ubuntu-latest
-    name: PHP 8.1 (source + static analysis)
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
-        with:
-          php-version: '8.1'
-          extensions: mbstring, intl
-          coverage: none
-          tools: composer:v2
-
-      - name: Install Composer dependencies
-        run: composer install --no-progress --prefer-dist --optimize-autoloader
-
-      - name: PHPStan
-        run: vendor/bin/phpstan analyse
-
       - name: Pint (dry-run)
-        run: vendor/bin/pint --test
+        run: composer cs

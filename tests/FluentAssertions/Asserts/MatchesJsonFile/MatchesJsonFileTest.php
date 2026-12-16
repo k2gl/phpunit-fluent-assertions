@@ -31,6 +31,16 @@ final class MatchesJsonFileTest extends FluentAssertionsTestCase
         fact('{"id":43,"name":"Ada"}')->matchesJsonFile(self::fixture());
     }
 
+    public function testFailsWhenAValueHasTheWrongJsonType(): void
+    {
+        // assert
+        $this->incorrectAssertionExpected();
+        $this->expectExceptionMessage('Failed at /id. Expected number 42, got string "42".');
+
+        // act
+        fact('{"id":"42","name":"Ada"}')->matchesJsonFile(self::fixture());
+    }
+
     public function testFailsWhenFileIsMissing(): void
     {
         // assert

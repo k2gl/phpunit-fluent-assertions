@@ -47,7 +47,7 @@ final class ContainsJsonTest extends FluentAssertionsTestCase
             'repeated element'        => ['{"tags":["a","a"]}', ['tags' => ['a', 'a']]],
             'greedy pairing avoided'  => ['{"i":[{"id":1,"n":"a"},{"id":1}]}', ['i' => [['id' => 1], ['id' => 1, 'n' => 'a']]]],
             'null inside a list'      => ['{"tags":[null,"a"]}', ['tags' => [null]]],
-            'empty subset'            => ['{"id":42}', []],
+            'empty object subset'     => ['{"id":42}', '{}'],
             'null value'              => ['{"deleted_at":null}', ['deleted_at' => null]],
         ];
     }
@@ -55,6 +55,8 @@ final class ContainsJsonTest extends FluentAssertionsTestCase
     public static function notContainingDataProvider(): array
     {
         return [
+            'object and list' => ['{"id":42}', []],
+            'nested object and list' => ['{"a":[]}', '{"a":{}}'],
             'different value'         => ['{"id":42}', ['id' => 43]],
             'loose comparison'        => ['{"id":42}', ['id' => '42']],
             'missing key'             => ['{"id":42}', ['name' => 'Ada']],

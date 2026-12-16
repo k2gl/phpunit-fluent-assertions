@@ -13,6 +13,24 @@ use PHPUnit\Framework\Assert;
 trait ComparisonAndEqualityAssertions
 {
     /**
+     * Asserts that the subject is identical to one of the allowed values.
+     *
+     * Example usage:
+     * fact(200)->isIn([200, 204]); // Passes
+     * fact('200')->isIn([200, 204]); // Fails
+     *
+     * @param iterable<mixed> $allowed The allowed values.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function isIn(iterable $allowed, string $message = ''): self
+    {
+        Assert::assertContains($this->variable, $allowed, $message);
+
+        return $this;
+    }
+
+    /**
      * Asserts that two variables have the same type and value.
      * Used on objects, it asserts that two variables reference the same object.
      *

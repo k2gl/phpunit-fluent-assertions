@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace K2gl\PHPUnitFluentAssertions\Traits;
 
 use K2gl\PHPUnitFluentAssertions\FluentAssertions;
-use K2gl\PHPUnitFluentAssertions\Support\SubsetMatcher;
+use K2gl\PHPUnitFluentAssertions\Support\JsonComparison;
+use stdClass;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -50,7 +51,7 @@ trait JsonAssertions
      *
      * Both documents are compared by value, so object key order and formatting are
      * ignored (`{"a":1,"b":2}` matches `{"b":2,"a":1}`); array element order stays
-     * significant. The expectation may be given as JSON text or as the array/object it
+     * significant. JSON types are distinct and numbers compare by numeric value. The expectation may be given as JSON text or as the array/object it
      * would encode to, which keeps `json_encode()` calls out of the test.
      *
      * Example usage:
@@ -67,11 +68,8 @@ trait JsonAssertions
     {
         $actual = $this->decodeJsonSubject($message);
 
-        Assert::assertEquals(
-            $this->decodeJsonExpectation($expected, $message),
-            $actual,
-            $message,
-        );
+        $difference = JsonComparison::difference($this->decodeJsonExpectation($expected, $message), $actual);
+        Assert::assertNull($difference, $message ?: ($difference ?? ''));
 
         return $this;
     }
@@ -95,10 +93,9 @@ trait JsonAssertions
     {
         $actual = $this->decodeJsonSubject($message);
 
-        Assert::assertNotEquals(
-            $this->decodeJsonExpectation($expected, $message),
-            $actual,
-            $message,
+        Assert::assertNotNull(
+            JsonComparison::difference($this->decodeJsonExpectation($expected, $message), $actual),
+            $message ?: 'JSON document matches the unexpected document.',
         );
 
         return $this;
@@ -135,7 +132,7 @@ trait JsonAssertions
      * responses carrying volatile fields (`created_at`, `_links`, ...). In a list, each
      * expected element must match some element of the document, at any position and
      * regardless of how many others are there; two expected elements never match the
-     * same one. Nesting is walked recursively and scalars are compared strictly.
+     * same one. Nesting uses the same JSON value comparison as matchesJson().
      *
      * Example usage:
      * fact('{"id":42,"created_at":"..."}')->containsJson(['id' => 42]); // Passes
@@ -151,14 +148,12 @@ trait JsonAssertions
     {
         [$document, $subset] = $this->decodeJsonSubsetPair($expected, $message);
 
-        Assert::assertTrue(
-            SubsetMatcher::matches($document, $subset),
-            $message ?: sprintf(
-                "JSON document does not contain the expected subset.\n\nDocument: %s\n\nExpected subset: %s",
-                self::encodeJsonForMessage($document),
-                self::encodeJsonForMessage($subset),
-            ),
+        $difference = JsonComparison::difference(
+            expected: $subset,
+            actual: $document,
+            subset: true,
         );
+        Assert::assertNull($difference, $message ?: ($difference ?? ''));
 
         return $this;
     }
@@ -182,7 +177,11 @@ trait JsonAssertions
         [$document, $subset] = $this->decodeJsonSubsetPair($expected, $message);
 
         Assert::assertFalse(
-            SubsetMatcher::matches($document, $subset),
+            JsonComparison::difference(
+                expected: $subset,
+                actual: $document,
+                subset: true,
+            ) === null,
             $message ?: sprintf(
                 "JSON document contains the subset it should not.\n\nDocument: %s\n\nUnexpected subset: %s",
                 self::encodeJsonForMessage($document),
@@ -201,7 +200,7 @@ trait JsonAssertions
      * Asserts that the value at a dot-separated path in a JSON document is the expected one.
      *
      * Path segments address object keys and list positions alike (`data.0.id`). The
-     * value is compared strictly, so `1` does not match `"1"`. A path that does not
+     * value uses the same JSON comparison as matchesJson(), so `1` does not match `"1"`. A path that does not
      * exist fails the assertion. Keys that themselves contain a dot are not addressable.
      *
      * Example usage:
@@ -216,13 +215,70 @@ trait JsonAssertions
      */
     public function jsonPath(string $path, mixed $expected, string $message = ''): self
     {
-        [$found, $value] = $this->resolveJsonPath($this->decodeJsonSubject($message, associative: true), $path);
+        $segments = explode('.', $path);
+        $pointer = array_reduce($segments, JsonComparison::memberPath(...), '');
 
-        if (! $found) {
-            Assert::fail($message ?: sprintf('JSON document has no value at path "%s".', $path));
+        return $this->assertJsonValueAt(
+            segments: $segments,
+            expected: $expected,
+            pointer: $pointer,
+            message: $message,
+            missing: sprintf('JSON document has no value at path "%s".', $path),
+        );
+    }
+
+    /**
+     * Asserts the value addressed by an RFC 6901 JSON Pointer.
+     * Use an empty pointer for the document root, ~1 for a slash in a key,
+     * and ~0 for a tilde. List indices start at zero.
+     *
+     * Example usage:
+     * fact('{"meta":{"snapshot.json":5}}')->jsonPointer('/meta/snapshot.json', 5);
+     *
+     * @param string $pointer JSON Pointer in its string representation.
+     * @param mixed $expected The PHP value to compare with the selected JSON value.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function jsonPointer(string $pointer, mixed $expected, string $message = ''): self
+    {
+        $segments = [];
+
+        if ($pointer !== '') {
+            if (! str_starts_with($pointer, '/') || preg_match('/~(?![01])/', $pointer) === 1) {
+                Assert::fail($message ?: sprintf('Invalid JSON Pointer "%s".', $pointer));
+            }
+
+            $segments = array_map(
+                static fn (string $segment): string => strtr($segment, ['~1' => '/', '~0' => '~']),
+                explode('/', substr($pointer, 1)),
+            );
         }
 
-        Assert::assertSame($expected, $value, $message);
+        return $this->assertJsonValueAt(
+            segments: $segments,
+            expected: $expected,
+            pointer: $pointer,
+            message: $message,
+            missing: sprintf('JSON document has no value at pointer "%s".', $pointer),
+        );
+    }
+
+    /** @param list<string> $segments */
+    private function assertJsonValueAt(array $segments, mixed $expected, string $pointer, string $message, string $missing): self
+    {
+        [$found, $value] = $this->resolveJsonPath($this->decodeJsonSubject($message), $segments);
+
+        if (! $found) {
+            Assert::fail($message ?: $missing);
+        }
+
+        $difference = JsonComparison::difference(
+            expected: $this->normalizeJsonValue($expected, $message),
+            actual: $value,
+            path: $pointer,
+        );
+        Assert::assertNull($difference, $message ?: ($difference ?? ''));
 
         return $this;
     }
@@ -241,7 +297,7 @@ trait JsonAssertions
      */
     public function hasJsonPath(string $path, string $message = ''): self
     {
-        [$found] = $this->resolveJsonPath($this->decodeJsonSubject($message, associative: true), $path);
+        [$found] = $this->resolveJsonPath($this->decodeJsonSubject($message), explode('.', $path));
 
         Assert::assertTrue($found, $message ?: sprintf('JSON document has no value at path "%s".', $path));
 
@@ -264,7 +320,7 @@ trait JsonAssertions
      */
     public function notHasJsonPath(string $path, string $message = ''): self
     {
-        [$found] = $this->resolveJsonPath($this->decodeJsonSubject($message, associative: true), $path);
+        [$found] = $this->resolveJsonPath($this->decodeJsonSubject($message), explode('.', $path));
 
         Assert::assertFalse($found, $message ?: sprintf('JSON document has a value at path "%s".', $path));
 
@@ -276,65 +332,89 @@ trait JsonAssertions
     /**
      * Decodes the subject, failing the assertion unless it is a valid JSON string.
      */
-    private function decodeJsonSubject(string $message, bool $associative = false): mixed
+    private function decodeJsonSubject(string $message): mixed
     {
         if (! is_string($this->variable)) {
             Assert::fail($message ?: 'Variable is not a string.');
         }
 
-        $decoded = json_decode($this->variable, $associative);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            Assert::fail($message ?: 'Variable is not valid JSON.');
-        }
-
-        return $decoded;
+        return $this->decodeComparableJson(
+            json: $this->variable,
+            invalidMessage: 'Variable is not valid JSON.',
+            message: $message,
+        );
     }
 
     /**
-     * Brings an expectation given as JSON text or as a plain value into decoded form,
-     * so both sides of a comparison are shaped the same way.
+     * Normalizes an expectation given as JSON text or as a PHP array or object.
      *
      * @param string|array<mixed>|object $expected
      */
-    private function decodeJsonExpectation(string|array|object $expected, string $message, bool $associative = false): mixed
+    private function decodeJsonExpectation(string|array|object $expected, string $message): mixed
     {
         if (! is_string($expected)) {
-            $encoded = json_encode($expected);
-
-            if ($encoded === false) {
-                Assert::fail($message ?: 'Expected value cannot be encoded as JSON.');
-            }
-
-            $expected = $encoded;
+            return $this->normalizeJsonValue($expected, $message);
         }
 
-        $decoded = json_decode($expected, $associative);
+        return $this->decodeComparableJson(
+            json: $expected,
+            invalidMessage: 'Expected value is not valid JSON.',
+            message: $message,
+        );
+    }
+
+    private function normalizeJsonValue(mixed $value, string $message): mixed
+    {
+        $encoded = json_encode($value);
+
+        if ($encoded === false) {
+            Assert::fail($message ?: 'Expected value cannot be encoded as JSON.');
+        }
+
+        return $this->decodeComparableJson(
+            json: $encoded,
+            invalidMessage: 'Expected value cannot be represented as decoded JSON.',
+            message: $message,
+        );
+    }
+
+    private function decodeComparableJson(string $json, string $invalidMessage, string $message): mixed
+    {
+        $decoded = json_decode($json);
 
         if (json_last_error() !== JSON_ERROR_NONE) {
-            Assert::fail($message ?: 'Expected value is not valid JSON.');
+            Assert::fail($message ?: $invalidMessage);
+        }
+
+        $path = JsonComparison::nonFiniteNumberPath($decoded);
+
+        if ($path !== null) {
+            Assert::fail($message ?: sprintf(
+                'JSON number at %s exceeds the numeric range PHP can compare.',
+                $path === '' ? 'the document root' : $path,
+            ));
         }
 
         return $decoded;
     }
 
     /**
-     * Decodes both sides of a subset comparison as arrays.
+     * Decodes both sides of a subset comparison as JSON containers.
      *
      * @param string|array<mixed>|object $expected
      *
-     * @return array{array<mixed>, array<mixed>}
+     * @return array{array<mixed>|stdClass, array<mixed>|stdClass}
      */
     private function decodeJsonSubsetPair(string|array|object $expected, string $message): array
     {
-        $document = $this->decodeJsonSubject($message, associative: true);
-        $subset = $this->decodeJsonExpectation($expected, $message, associative: true);
+        $document = $this->decodeJsonSubject($message);
+        $subset = $this->decodeJsonExpectation($expected, $message);
 
-        if (! is_array($document)) {
+        if (! is_array($document) && ! $document instanceof stdClass) {
             Assert::fail($message ?: 'Variable is not a JSON object or array.');
         }
 
-        if (! is_array($subset)) {
+        if (! is_array($subset) && ! $subset instanceof stdClass) {
             Assert::fail($message ?: 'Expected subset is not a JSON object or array.');
         }
 
@@ -342,15 +422,20 @@ trait JsonAssertions
     }
 
     /**
-     * Walks a dot-separated path.
+     * Walks object members or array positions.
      *
+     * @param list<string> $segments
      * @return array{bool, mixed} Whether the path exists, and the value found there.
      */
-    private function resolveJsonPath(mixed $document, string $path): array
+    private function resolveJsonPath(mixed $document, array $segments): array
     {
         $current = $document;
 
-        foreach (explode('.', $path) as $segment) {
+        foreach ($segments as $segment) {
+            if ($current instanceof stdClass) {
+                $current = get_object_vars($current);
+            }
+
             if (! is_array($current) || ! array_key_exists($segment, $current)) {
                 return [false, null];
             }

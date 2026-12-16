@@ -16,6 +16,59 @@ trait StringAssertions
     // region Regex Methods
 
     /**
+     * Asserts that the subject contains exactly the bytes described by the hex string.
+     * Each byte takes two digits. Hex digits are case-insensitive.
+     *
+     * Example usage:
+     * fact("\x02\x00\xff")->matchesHex('0200ff'); // Passes
+     * fact("\x02\x00\xfe")->matchesHex('0200ff'); // Fails at byte 2
+     *
+     * @param string $expected An even-length string of hexadecimal digits.
+     * @param string $message Optional custom error message.
+     * @return self Enables fluent chaining of assertion methods.
+     */
+    public function matchesHex(string $expected, string $message = ''): self
+    {
+        if (! is_string($this->variable)) {
+            Assert::fail($message ?: 'Expected a string of bytes.');
+        }
+
+        if (strlen($expected) % 2 !== 0 || strspn($expected, '0123456789abcdefABCDEF') !== strlen($expected)) {
+            Assert::fail($message ?: 'Expected an even-length hexadecimal string.');
+        }
+
+        $expected = strtolower($expected);
+        $actual = bin2hex($this->variable);
+
+        if ($message === '' && $expected !== $actual) {
+            $message = self::describeHexDifference($expected, $actual);
+        }
+
+        Assert::assertSame($expected, $actual, $message);
+
+        return $this;
+    }
+
+    private static function describeHexDifference(string $expected, string $actual): string
+    {
+        $limit = min(strlen($expected), strlen($actual));
+        $offset = 0;
+
+        while ($offset < $limit && $expected[$offset] === $actual[$offset] && $expected[$offset + 1] === $actual[$offset + 1]) {
+            $offset += 2;
+        }
+
+        return sprintf(
+            'Bytes differ at index %d. Expected %s (%d bytes), got %s (%d bytes).',
+            intdiv($offset, 2),
+            $offset < strlen($expected) ? '0x' . substr($expected, $offset, 2) : 'end of input',
+            intdiv(strlen($expected), 2),
+            $offset < strlen($actual) ? '0x' . substr($actual, $offset, 2) : 'end of input',
+            intdiv(strlen($actual), 2),
+        );
+    }
+
+    /**
      * Asserts that a variable matches a given regular expression.
      *
      * This method checks if the string representation of the actual value matches the provided regex pattern.
