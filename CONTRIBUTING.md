@@ -44,6 +44,10 @@ Use the package's `vendor/bin/pint` and `pint.json` in editor integrations. The
 configuration selects PSR-12 with the project's own rules. Pass its absolute path
 when running Pint from a parent workspace.
 
+The PHP 8.5 CI job also scans the source tree with Semgrep's PHP security
+rules. Findings and scan errors fail the job. The scanner image is pinned by
+its digest, and the PHP rules are retrieved from the Semgrep Registry at run time.
+
 ## Coding standards
 
 - Follow the existing code style; run `composer cs-fix` to format your changes.
