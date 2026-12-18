@@ -19,6 +19,8 @@ composer require --dev k2gl/phpunit-fluent-assertions
 
 Version 13 requires PHP 8.4.1 or later and PHPUnit 13. Use version `^12` for older environments.
 
+[Migrating to version 13](https://github.com/k2gl/phpunit-fluent-assertions/blob/main/docs/migrating-to-13.md)
+
 ## Usage
 Write tests as usual, just use fluent assertions short aliases ``` check($x)->...; ```, ``` expect($x)->...; ``` or ``` fact($x)->...; ```  instead of ```self::assert...($x, $y)```.
 

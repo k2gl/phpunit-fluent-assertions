@@ -16,6 +16,9 @@ cd phpunit-fluent-assertions
 composer install
 ```
 
+With `make` installed, `make verify` installs dependencies, checks them for
+known vulnerabilities, and runs the full check suite from a fresh clone.
+
 ## Running the checks
 
 A single command runs the full gate — tests, static analysis, and code style:
@@ -45,6 +48,9 @@ when running Pint from a parent workspace.
 
 - Follow the existing code style; run `composer cs-fix` to format your changes.
 - Keep changes focused, and add tests for new behavior and bug fixes.
+- To check PHP files before committing, install the optional
+  [pre-commit](https://pre-commit.com/) hook with `pre-commit install` after
+  installing Composer dependencies.
 
 ## Submitting changes
 
