@@ -23,23 +23,4 @@ jobs:
           persist-credentials: false
 
       - name: Attest the Composer package
-        uses: k2gl/composer-attest-action@v1
-
-      - name: Publish a portable Sigstore bundle
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          bundle="${ACA_TARBALL}.sigstore.json"
-          assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-          if grep -Fxq "$bundle" <<<"$assets"; then
-            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$bundle" --clobber
-          else
-            jq -es 'first | .bundle // .' "${ACA_TARBALL}.sigstore.jsonl" > "$bundle"
-          fi
-          gh attestation verify "$ACA_TARBALL" --bundle "$bundle" --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/attest.yml" \
-            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
-          if ! grep -Fxq "$bundle" <<<"$assets"; then
-            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "$bundle"
-          fi
+        uses: k2gl/composer-attest-action@3ce7e6fd4871e2558305413a93f04e92c63828f4 # v1.1.0
