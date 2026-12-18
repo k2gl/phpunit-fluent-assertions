@@ -27,6 +27,9 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --no-progress --prefer-dist --optimize-autoloader
 
+      - name: Audit dependencies
+        run: composer audit --locked
+
       - name: PHPUnit
         run: vendor/bin/phpunit
 
