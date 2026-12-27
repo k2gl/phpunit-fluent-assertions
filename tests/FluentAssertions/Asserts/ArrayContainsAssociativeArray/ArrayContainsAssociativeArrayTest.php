@@ -76,4 +76,46 @@ final class ArrayContainsAssociativeArrayTest extends FluentAssertionsTestCase
             ],
         ];
     }
+
+    #[DataProvider('differences')]
+    public function testReportsOnlyTheMismatchedBranch(array $actual, array $expected, string $diagnostic): void
+    {
+        // assert
+        $this->incorrectAssertionExpected();
+        $this->expectExceptionMessage($diagnostic);
+
+        // act
+        fact($actual)->arrayContainsAssociativeArray($expected);
+    }
+
+    public static function differences(): array
+    {
+        return [
+            'strict comparison' => [
+                ['meta' => ['user.id' => '1'], 'other' => 'unrelated'],
+                ['meta' => ['user.id' => 1]],
+                "Failed at ['meta']['user.id']. Expected 1, got '1'.",
+            ],
+            'missing null' => [
+                ['meta' => ['value' => null]],
+                ['meta' => ['other' => null]],
+                "Failed at ['meta']['other']. Missing key. Expected NULL.",
+            ],
+            'duplicate list member' => [
+                ['roles' => ['read', 'write']],
+                ['roles' => ['read', 'read']],
+                "Failed at ['roles']. No distinct match for expected list item 1 ('read').",
+            ],
+            'short list' => [
+                ['roles' => ['read']],
+                ['roles' => ['read', 'read']],
+                "Failed at ['roles']. Expected at least 2 items, got 1.",
+            ],
+            'sparse keys' => [
+                [5 => ['id' => 1]],
+                [5 => ['id' => 2]],
+                "Failed at [5]['id']. Expected 2, got 1.",
+            ],
+        ];
+    }
 }

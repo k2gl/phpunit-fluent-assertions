@@ -99,6 +99,15 @@ fact([1, 2, 3])->none(fn($v) => $v > 10); // Passes
 fact([1, 2, 3])->none(fn($v) => $v > 2); // Fails
 ```
 
+Failure messages retain the original array keys. For example, comparing
+`['read', 'read']` with `['read', 'write']` using `containsExactlyInAnyOrder()`
+reports `Missing 'write' at expected key 1. Unexpected 'read' at actual key 1.`
+
+For a nested subset, `arrayContainsAssociativeArray()` reports the first
+failing path such as `['profile']['id']`. A list mismatch identifies the
+expected item that needs its own match. `mapsTo()` reports the mapped
+index and the source key for associative arrays.
+
 ### Boolean assertions
 ```php
 fact(true)->true(); // Passes

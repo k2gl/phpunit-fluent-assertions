@@ -7,6 +7,7 @@ namespace K2gl\PHPUnitFluentAssertions\Traits;
 use ArrayAccess;
 use Countable;
 use K2gl\PHPUnitFluentAssertions\FluentAssertions;
+use K2gl\PHPUnitFluentAssertions\Support\ArrayValue;
 use K2gl\PHPUnitFluentAssertions\Support\SubsetMatcher;
 use PHPUnit\Framework\Assert;
 
@@ -103,18 +104,42 @@ trait ArrayAssertions
 
         $remaining = $this->variable;
 
-        if (count($expected) !== count($remaining)) {
-            Assert::fail($message ?: sprintf('Expected %d items, got %d.', count($expected), count($remaining)));
+        if ($message !== '' && count($expected) !== count($remaining)) {
+            Assert::fail($message);
         }
+
+        $missing = null;
 
         foreach ($expected as $key => $value) {
             $index = array_search($value, $remaining, strict: true);
 
             if ($index === false) {
-                Assert::fail($message ?: sprintf('No remaining item is identical to the expected value at key %s.', var_export($key, true)));
+                if ($message !== '') {
+                    Assert::fail($message);
+                }
+
+                $missing ??= $key;
+
+                continue;
             }
 
             unset($remaining[$index]);
+        }
+
+        if ($missing !== null || $remaining !== []) {
+            $details = [sprintf('Expected %d items, got %d.', count($expected), count($this->variable))];
+
+            if ($missing !== null) {
+                $details[] = sprintf('Missing %s at expected key %s.', ArrayValue::describe($expected[$missing]), ArrayValue::describe($missing));
+            }
+
+            $extra = array_key_first($remaining);
+
+            if ($extra !== null) {
+                $details[] = sprintf('Unexpected %s at actual key %s.', ArrayValue::describe($remaining[$extra]), ArrayValue::describe($extra));
+            }
+
+            Assert::fail(implode(' ', $details));
         }
 
         Assert::assertCount(0, $remaining, $message);
@@ -183,6 +208,10 @@ trait ArrayAssertions
 
             if ($index !== null) {
                 $message = sprintf('Mapped value at index %d differs.', $index);
+
+                if (! array_is_list($this->variable)) {
+                    $message .= sprintf(' Source key %s.', ArrayValue::describe(array_keys($this->variable)[$index]));
+                }
             }
         }
 
@@ -239,14 +268,8 @@ trait ArrayAssertions
             Assert::fail('Variable is not an array.');
         }
 
-        Assert::assertTrue(
-            SubsetMatcher::matches($this->variable, $values),
-            sprintf(
-                "Array does not contain associative array. \n\nArray: '%s' \n\nExpected values: '%s'",
-                var_export($this->variable, true),
-                var_export($values, true),
-            )
-        );
+        $difference = SubsetMatcher::difference($this->variable, $values);
+        Assert::assertTrue($difference === null, $difference ?? '');
 
         return $this;
     }

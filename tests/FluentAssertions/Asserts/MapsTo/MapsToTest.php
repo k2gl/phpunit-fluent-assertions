@@ -43,4 +43,15 @@ final class MapsToTest extends FluentAssertionsTestCase
             'wrong count' => [[2], 'Expected 1 items to map, got 2.'],
         ];
     }
+
+    public function testReportsTheSourceKeyOfAMappedMismatch(): void
+    {
+        // assert
+        $this->incorrectAssertionExpected();
+        $this->expectExceptionMessage("Mapped value at index 1 differs. Source key 'reviewer'.");
+
+        // act
+        fact(['owner' => ['id' => 1], 'reviewer' => ['id' => 3]])
+            ->mapsTo([1, 2], by: static fn (array $row) => $row['id']);
+    }
 }
