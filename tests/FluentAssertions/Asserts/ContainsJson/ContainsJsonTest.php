@@ -34,6 +34,16 @@ final class ContainsJsonTest extends FluentAssertionsTestCase
         fact($variable)->containsJson($expected);
     }
 
+    public function testIdentifiesTheExpectedOccurrenceAtAnEscapedPointer(): void
+    {
+        // assert
+        $this->incorrectAssertionExpected();
+        $this->expectExceptionMessage('Failed at /meta/a~1b~0. No distinct match for expected list element 1');
+
+        // act
+        fact('{"meta":{"a/b~":["read","write"]}}')->containsJson(['meta' => ['a/b~' => ['read', 'read']]]);
+    }
+
     public static function containingDataProvider(): array
     {
         return [

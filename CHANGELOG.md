@@ -4,6 +4,18 @@ All notable changes to this package are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [13.1.0] - 2026-12-27
+
+### Changed
+
+- `containsExactlyInAnyOrder()` reports the first missing and unexpected
+  occurrences with their original keys. Strict comparison and duplicate
+  handling are preserved.
+- `arrayContainsAssociativeArray()` identifies the first failing key path,
+  including missing keys, type mismatches and list elements that cannot
+  be assigned a distinct match. Unrelated fields stay out of the message.
+- `mapsTo()` includes the original source key for mismatches in keyed inputs.
+
 ## [13.0.0] - 2026-12-16
 
 ### Added
@@ -131,6 +143,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Fixed latent static-analysis errors and ran the CI matrix across PHP 8.2–8.5
   (with a PHP 8.1 source/static-analysis job).
 
+[13.1.0]: https://github.com/k2gl/phpunit-fluent-assertions/compare/13.0.0...13.1.0
 [13.0.0]: https://github.com/k2gl/phpunit-fluent-assertions/compare/12.12.0...13.0.0
 [12.12.0]: https://github.com/k2gl/phpunit-fluent-assertions/compare/12.11.0...12.12.0
 [12.11.0]: https://github.com/k2gl/phpunit-fluent-assertions/compare/12.10.0...12.11.0

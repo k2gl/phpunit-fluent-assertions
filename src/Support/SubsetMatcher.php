@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace K2gl\PHPUnitFluentAssertions\Support;
 
 /**
- * Decides whether a document contains an expected subset.
+ * Finds the first difference when matching an expected subset.
  *
  * Shared by the array and JSON subset assertions so both answer the question the same way.
  *
@@ -20,27 +20,54 @@ final class SubsetMatcher
      * @param array<array-key, mixed> $document
      * @param array<array-key, mixed> $subset
      */
-    public static function matches(array $document, array $subset): bool
+    public static function difference(array $document, array $subset, string $path = ''): ?string
     {
         if (array_is_list($document) && array_is_list($subset)) {
-            return count($subset) <= count($document) && self::unmatchedListIndex(
+            if (count($subset) > count($document)) {
+                return sprintf('Failed at %s. Expected at least %d items, got %d.', $path ?: 'the root', count($subset), count($document));
+            }
+
+            $index = self::unmatchedListIndex(
                 document: $document,
                 expected: $subset,
                 matches: self::valueMatches(...),
-            ) === null;
+            );
+
+            return $index === null ? null : sprintf(
+                'Failed at %s. No distinct match for expected list item %d (%s).',
+                $path ?: 'the root',
+                $index,
+                ArrayValue::describe($subset[$index]),
+            );
         }
 
-        return array_all(
-            $subset,
-            static fn (mixed $value, int|string $key): bool => array_key_exists($key, $document)
-                && self::valueMatches($document[$key], $value),
-        );
+        foreach ($subset as $key => $expected) {
+            $member = $path . '[' . ArrayValue::describe($key) . ']';
+
+            if (! array_key_exists($key, $document)) {
+                return sprintf('Failed at %s. Missing key. Expected %s.', $member, ArrayValue::describe($expected));
+            }
+
+            $actual = $document[$key];
+
+            if (is_array($actual) && is_array($expected)) {
+                $difference = self::difference($actual, $expected, $member);
+
+                if ($difference !== null) {
+                    return $difference;
+                }
+            } elseif ($actual !== $expected) {
+                return sprintf('Failed at %s. Expected %s, got %s.', $member, ArrayValue::describe($expected), ArrayValue::describe($actual));
+            }
+        }
+
+        return null;
     }
 
     private static function valueMatches(mixed $documentValue, mixed $expected): bool
     {
         if (is_array($documentValue) && is_array($expected)) {
-            return self::matches($documentValue, $expected);
+            return self::difference($documentValue, $expected) === null;
         }
 
         return $documentValue === $expected;
